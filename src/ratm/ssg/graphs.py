@@ -13,7 +13,7 @@ NODE_SHAPES = {
     "Actor": "square",
     "Process": "circle",
     "ExternalEntity": "square",
-    "Datastore": "cylinder",
+    "Datastore": "circle",
     "Server": "box",
 }
 
