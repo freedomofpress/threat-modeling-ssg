@@ -28,6 +28,8 @@
     /* Semantic mappings */
     --color-bg:               var(--color-1);
     --color-bg-container:     var(--color-2);
+    --color-bg-diagram:       var(--color-3);
+    --color-bg-node:          var(--color-4);
     --color-bg-header:        var(--color-2);
     --color-bg-table-header:  var(--color-2);
     --color-bg-hover:         var(--color-3);
@@ -71,12 +73,15 @@
 [data-theme="light"] {
     --color-bg:               var(--color-8);
     --color-bg-container:     var(--color-8);
+    --color-bg-diagram:       var(--color-7);
+    --color-bg-node:          var(--color-8);
     --color-bg-header:        var(--color-7);
     --color-bg-table-header:  var(--color-8);
     --color-bg-hover:         var(--color-7);
     --color-border:           var(--color-5);
     --color-text:             var(--color-1);
     --color-text-dim:         var(--color-3);
+    --color-text-dim2:        var(--color-4);
     --color-text-header:      var(--color-1);
     --color-accent:           var(--color-3);
     --color-accent-visited:   var(--color-4);
@@ -566,12 +571,12 @@ th.prop-col .cell-tip {
 
 /* DFD theming */
 .dfd-container svg {
-    background: var(--color-bg-container);
+    background: var(--color-bg-diagram);
     display: block;
     width: 100%;
     height: auto;
 
-    .graph > polygon { fill: var(--color-bg-container); stroke: transparent; }
+    .graph > polygon { fill: var(--color-bg-diagram); stroke: transparent; }
 
     .cluster > polygon,
     .cluster > path { fill: transparent; stroke: var(--color-accent); }
@@ -579,7 +584,7 @@ th.prop-col .cell-tip {
 
     .node ellipse,
     .node polygon,
-    .node rect { fill: var(--color-bg-header); stroke: var(--color-text-dim); }
+    .node rect { fill: var(--color-bg-node); stroke: var(--color-text-dim); }
     .node text { fill: var(--color-text); }
 
     .node.highlighted ellipse,
@@ -691,7 +696,7 @@ tbody tr:hover {
     border-radius: 4px;
     padding: 15px;
     margin: 15px 0;
-    background: var(--color-bg-container);
+    background: var(--color-bg-diagram);
     transition: transform 0.25s ease;
     cursor: zoom-in;
 }
@@ -709,6 +714,10 @@ tbody tr:hover {
 .mermaid-container svg text {
     font-size: 14px !important;
     font-family: 'Share Tech Mono', monospace !important;
+}
+
+.mermaid-container svg .actor-line {
+    stroke-width: 1.5px;
 }
 
 details {

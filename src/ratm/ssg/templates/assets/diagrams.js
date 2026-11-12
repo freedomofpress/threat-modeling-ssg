@@ -30,7 +30,7 @@
             var s = getComputedStyle(document.documentElement);
             var v = function (name) { return s.getPropertyValue(name).trim(); };
             return {
-                background:         v('--color-bg'),
+                background:         v('--color-bg-diagram'),
                 primaryColor:       v('--color-bg-header'),
                 primaryTextColor:   v('--color-text'),
                 primaryBorderColor: v('--color-border'),
@@ -40,10 +40,10 @@
                 noteBkgColor:       v('--color-bg-hover'),
                 noteTextColor:      v('--color-text'),
                 activationBkgColor: v('--color-bg-hover'),
-                actorBkg:           v('--color-bg-header'),
-                actorBorder:        v('--color-border'),
+                actorBkg:           v('--color-bg-node'),
+                actorBorder:        v('--color-text-dim'),
                 actorTextColor:     v('--color-text'),
-                actorLineColor:     v('--color-border'),
+                actorLineColor:     v('--color-text-dim'),
                 signalColor:        v('--color-text-dim'),
                 signalTextColor:    v('--color-text-dim'),
                 fontFamily:         "'Share Tech Mono', monospace",
