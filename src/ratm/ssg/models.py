@@ -256,48 +256,57 @@ class ThreatModel(BaseModel):
     ) -> tuple[
         list[tuple[str, Threat]], list[tuple[str, Threat]], list[dict[str, Any]]
     ]:
-        analysis = self.analyze()
-        active_threat_ids = [
-            tid for tid in analysis["threat_counter"] if tid in self.threats
-        ]
+        scenario_components: set[str] = set()
+        for scenario in self.scenarios:
+            scenario_components.update(scenario.linked_component_names)
 
         mitigated_threats: list[tuple[str, Threat]] = []
         would_be_mitigated_threats: list[tuple[str, Threat]] = []
         benefit_components: dict[str, dict[str, Any]] = {}
 
-        for tid in active_threat_ids:
-            threat = self.threats[tid]
+        for tid, threat in self.threats.items():
             tokens = threat.mapping.mitigations_for_prop(prop_key)
             if not tokens:
                 continue
 
-            affected_components = analysis["threats_to_components"].get(tid, set())
-            if not affected_components:
-                mitigated_threats.append((tid, threat))
+            susceptible: list[tuple[str, Component]] = []
+            for name in scenario_components:
+                comp = self.components.get(name)
+                if comp is None:
+                    continue
+                if all(
+                    _token_satisfied(comp, req) for req in threat.mapping.requirements
+                ):
+                    susceptible.append((name, comp))
+            if not susceptible:
                 continue
 
+            covered = [
+                (name, comp)
+                for name, comp in susceptible
+                if any(_token_satisfied(comp, tok) for tok in tokens)
+            ]
             missing = [
                 (name, comp)
-                for name in affected_components
-                if (comp := self.components.get(name)) is not None
-                and not any(_token_satisfied(comp, tok) for tok in tokens)
+                for name, comp in susceptible
+                if not any(_token_satisfied(comp, tok) for tok in tokens)
             ]
-            if not missing:
-                mitigated_threats.append((tid, threat))
-                continue
 
-            would_be_mitigated_threats.append((tid, threat))
-            for comp_name, comp in missing:
-                entry = benefit_components.setdefault(
-                    comp_name,
-                    {
-                        "name": comp_name,
-                        "comp": comp,
-                        "current_value": comp.properties.get(prop_key),
-                        "threats": [],
-                    },
-                )
-                entry["threats"].append((tid, threat))
+            if covered:
+                mitigated_threats.append((tid, threat))
+            if missing:
+                would_be_mitigated_threats.append((tid, threat))
+                for comp_name, comp in missing:
+                    entry = benefit_components.setdefault(
+                        comp_name,
+                        {
+                            "name": comp_name,
+                            "comp": comp,
+                            "current_value": comp.properties.get(prop_key),
+                            "threats": [],
+                        },
+                    )
+                    entry["threats"].append((tid, threat))
 
         mitigated_threats.sort(key=lambda item: item[0])
         would_be_mitigated_threats.sort(key=lambda item: item[0])
