@@ -48,7 +48,15 @@ Risk is impact times likelihood, from 1 to 12: 1–3 is low, 4–6 medium, and 8
 
 **Threat actors** (`tm.ThreatActor(name, description=...)`) must be registered before a threat can name them.
 
-**Tags** are labels you choose for parts of the model. Components, actors, boundaries, scenarios, threats, and mitigations take a `tags` list of any non-empty strings, for example `tags=["Legacy"]` for the pieces of an older setup kept for comparison, or `tags=["Third party"]` as in the demo. The site shows each tag as a badge next to the item's name and draws tagged components dashed in the diagrams. A threat also gets the tags shared by every component it is found on, and a mitigation gets the tags shared by every threat that lists it. Tags are labels only. They do not change which threats apply or how risk is counted.
+**Tags** are labels you choose for parts of the model. Components, actors, boundaries, scenarios, threats, and mitigations take a `tags` list of any non-empty strings, for example `tags=["Legacy"]` for the pieces of an older setup kept for comparison, or `tags=["Third party"]` as in the demo. The site shows each tag as a badge next to the item's name and draws tagged components dashed in the diagrams. A threat also gets the tags shared by every component it is found on, and a mitigation gets the tags shared by every threat that lists it. Tags do not change which threats apply or how risk is counted.
+
+A report can be limited to only the threats, scenarios, and mitigations with certain tags, for example to publish a site that leaves out internal parts of the model:
+
+```python
+tm.Report(scenarios, include_tags=["Public"])
+```
+
+Using `include_tags` also keeps the components, boundaries, mitigations, and threat actors named/used by the tagged threats and scenarios. You can also use this to keep a tagged mitigation even when no kept threat lists it. Everything else is left out. The included tags themselves are dropped from the report, since as badges they would only repeat that an item was kept.
 
 Generating the report fails with an error naming the problem when:
 
@@ -56,7 +64,8 @@ Generating the report fails with an error naming the problem when:
 - a status is not one of the values above
 - an impact or likelihood is given but is not on its scale
 - two threats, mitigations, or threat actors share an id or name
-- `tags` is not a list of non-empty strings
+- `tags` or `include_tags` is not a list of non-empty strings
+- with `include_tags`, a kept threat lists a child threat that is left out
 - a `verification` is not one of the values above
 - a test reference has an empty `repo`, `path`, or `name`, a `line` that is not a positive integer, or a `url` that is not an `http://` or `https://` URL
 

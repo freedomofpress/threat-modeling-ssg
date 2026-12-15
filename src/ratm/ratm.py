@@ -136,7 +136,11 @@ class Ratm:
         self.threat_actors[actor.name] = actor
         return actor
 
-    def Report(self, scenarios: list[components.Scenario]):
+    def Report(
+        self,
+        scenarios: list[components.Scenario],
+        include_tags: list[str] | tuple[str, ...] | None = None,
+    ):
         return report.Report(
             scenarios=scenarios,
             components=self.components.values(),
@@ -144,4 +148,5 @@ class Ratm:
             properties=self.properties.values(),
             mitigations=self.mitigations.values(),
             threat_actors=self.threat_actors.values(),
+            include_tags=include_tags,
         )
