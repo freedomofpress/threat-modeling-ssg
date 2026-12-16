@@ -502,3 +502,123 @@ def test_scenario_without_description_loads_on_the_site(tm: Ratm) -> None:
     report = tm.Report([make_scenario(tm)]).generate()
     assert report["scenarios"][0]["description"] == ""
     ThreatModel.model_validate(json.loads(json.dumps(report)))
+
+
+# -- Included tags
+
+
+def split_model() -> tuple[Ratm, list[Scenario]]:
+    """A model where only some threats and scenarios are tagged Public."""
+    tm = Ratm(load_capec_info=False)
+    tm.ThreatActor("Nation state")
+    tm.ThreatActor("Insider")
+    area = tm.Boundary(name="Server area")
+    release = tm.Boundary(name="Release infrastructure")
+    server = tm.Component(name="Server", boundary=area)
+    mirror = tm.Component(name="Mirror")
+    key = tm.Component(name="Signing key", boundary=release)
+    builder = tm.Component(name="Build machine")
+    tm.Component(name="Unused")
+
+    updates = Scenario(name="Updates", tags=["Public", "Legacy"])
+    updates.Dataflow(name="Install", source=mirror, sink=server)
+    publishing = Scenario(name="Release publishing")
+    publishing.Dataflow(name="Sign", source=builder, sink=key)
+    publishing.Dataflow(name="Publish", source=key, sink=mirror)
+
+    tm.Mitigation("M-SHARED", title="Shared")
+    tm.Mitigation(
+        "M-KEPT",
+        title="Kept",
+        tests=[TestRef(repo="org/app", path="tests/test_a.py", name="test_a")],
+    )
+    tm.Mitigation("M-SECRET", title="Only for the untagged threat")
+    tm.Mitigation("M-UNUSED", title="Listed by nothing")
+    tm.Mitigation("M-TAGGED", title="Listed by nothing, but tagged", tags=["Public"])
+    tm.Threat(
+        "T-KEPT",
+        components=["Server", "Mirror"],
+        mitigations=["M-SHARED", "M-KEPT"],
+        threat_actors=["Nation state"],
+        tags=["Public"],
+    )
+    tm.Threat(
+        "T-SECRET",
+        components=["Build machine", "Mirror"],
+        mitigations=["M-SHARED", "M-SECRET"],
+        threat_actors=["Nation state", "Insider"],
+    )
+    return tm, [updates, publishing]
+
+
+def test_include_tags_keeps_tagged_items_and_what_they_use() -> None:
+    tm, scenarios = split_model()
+    report = tm.Report(scenarios, include_tags=["Public"]).generate()
+
+    assert [t["SID"] for t in report["threats"]] == ["T-KEPT"]
+    assert [s["name"] for s in report["scenarios"]] == ["Updates"]
+    assert sorted(report["components"]) == ["Mirror", "Server", "Server area"]
+    assert sorted(report["mitigations"]) == ["M-KEPT", "M-SHARED", "M-TAGGED"]
+    assert report["mitigations"]["M-TAGGED"]["tags"] == []
+    assert list(report["threat_actors"]) == ["Nation state"]
+    assert report["mitigations"]["M-KEPT"]["tests"][0]["name"] == "test_a"
+    findings = report["scenarios"][0]["findings"]
+    assert {f["threat_id"] for f in findings} == {"T-KEPT"}
+    # The included tag is on every kept item, so it is dropped. Other tags stay.
+    assert report["scenarios"][0]["tags"] == ["Legacy"]
+    assert report["threats"][0]["tags"] == []
+    # The site is rendered from this JSON alone, so a name missing from it,
+    # nested fields included, is missing from the site.
+    dumped = json.dumps(report)
+    for left_out in (
+        "Public",
+        "Release publishing",
+        "Release infrastructure",
+        "Signing key",
+        "Build machine",
+        "Unused",
+        "T-SECRET",
+        "M-SECRET",
+        "Insider",
+    ):
+        assert left_out not in dumped
+    ThreatModel.model_validate(json.loads(dumped))
+
+
+def test_include_tags_keeps_a_component_a_kept_threat_names() -> None:
+    tm, scenarios = split_model()
+    tm.threats["T-KEPT"].components.append("Signing key")
+    report = tm.Report(scenarios, include_tags=["Public"]).generate()
+    assert "Signing key" in report["components"]
+    assert "Release infrastructure" in report["components"]
+
+
+def test_report_without_include_tags_keeps_everything() -> None:
+    tm, scenarios = split_model()
+    report = tm.Report(scenarios).generate()
+    assert len(report["threats"]) == 2
+    assert len(report["scenarios"]) == 2
+    assert "Signing key" in report["components"]
+    assert "M-UNUSED" in report["mitigations"]
+    assert report["threats"][0]["tags"] == ["Public"]
+
+
+def test_empty_include_tags_keeps_nothing() -> None:
+    tm, scenarios = split_model()
+    report = tm.Report(scenarios, include_tags=[]).generate()
+    assert report["threats"] == []
+    assert report["scenarios"] == []
+    assert report["components"] == {}
+
+
+def test_include_tags_rejects_a_kept_threat_with_a_left_out_child() -> None:
+    tm, scenarios = split_model()
+    tm.threats["T-KEPT"].children.append("T-SECRET")
+    with pytest.raises(ValueError, match="T-KEPT lists child threat 'T-SECRET'"):
+        tm.Report(scenarios, include_tags=["Public"]).generate()
+
+
+def test_report_rejects_a_string_as_include_tags() -> None:
+    tm, scenarios = split_model()
+    with pytest.raises(ValueError, match="Included tags"):
+        tm.Report(scenarios, include_tags="Public").generate()

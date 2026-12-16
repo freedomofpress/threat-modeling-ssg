@@ -21,6 +21,7 @@ class Report:
         properties: list[Property] | None = None,
         mitigations: list[Mitigation] | None = None,
         threat_actors: list[ThreatActor] | None = None,
+        include_tags: list[str] | tuple[str, ...] | None = None,
     ):
         self.scenarios = scenarios
         self.threats = list(threats or [])
@@ -28,6 +29,7 @@ class Report:
         self.mitigations = list(mitigations or [])
         self.threat_actors = list(threat_actors or [])
         self.components = components or self.populate_components(scenarios)
+        self.include_tags = include_tags
 
     def populate_components(self, scenarios: list[Scenario]):
         """Iterate all scenarios and retrieve their components."""
@@ -65,6 +67,9 @@ class Report:
         component_names = {
             name for comp in self.components for name in comp.enclosing_names
         }
+
+        if self.include_tags is not None:
+            _check_tags("Included", self.include_tags)
 
         for kind, items, key in (
             ("Component", self.components, "name"),
@@ -124,8 +129,58 @@ class Report:
                 if cid == threat.id or cid not in threat_ids:
                     raise ValueError(f"{prefix} refers to invalid child threat '{cid}'")
 
+    def keep_only(self, tags: set[str]) -> None:
+        """keeps the components, boundaries, mitigations, and threat actors
+        named/used by the tagged threats and scenarios.
+
+        You can also use this to keep a tagged mitigation even when no kept
+        threat lists it. Everything else is left out.
+
+        Raise ValueError when a kept threat lists a child threat that is left
+        out, so references don't get dropped.
+        """
+
+        def tagged(item) -> bool:
+            return not tags.isdisjoint(item.tags)
+
+        scenarios = [s for s in self.scenarios if tagged(s)]
+        threats = [t for t in self.threats if tagged(t)]
+        kept_threats = {t.id for t in threats}
+        for threat in threats:
+            for cid in threat.children:
+                if cid not in kept_threats:
+                    raise ValueError(
+                        f"Threat {threat.id} lists child threat '{cid}', which is not"
+                        " included"
+                    )
+
+        # Registered components, plus every boundary around them, by name.
+        known = {}
+        for comp in self.components:
+            while comp is not None and comp.name not in known:
+                known[comp.name] = comp
+                comp = comp.boundary
+        used = {comp.name for s in scenarios for comp in s.iter_components()}
+        used.update(name for t in threats for name in t.components)
+        kept = set()
+        for name in used:
+            kept.update(known[name].enclosing_names if name in known else [name])
+        mitigations = {
+            mid for t in threats for mid in [*t.mitigations, *t.further_mitigations]
+        }
+        mitigations.update(m.id for m in self.mitigations if tagged(m))
+        actors = {a for t in threats for a in t.threat_actors}
+
+        self.scenarios = scenarios
+        self.threats = threats
+        self.components = [c for c in self.components if c.name in kept]
+        self.mitigations = [m for m in self.mitigations if m.id in mitigations]
+        self.threat_actors = [a for a in self.threat_actors if a.name in actors]
+
     def generate(self):
         self.validate()
+        if self.include_tags is not None:
+            self.keep_only(set(self.include_tags))
 
         for scenario in self.scenarios:
             scenario.populate_findings(self.threats)
@@ -137,6 +192,14 @@ class Report:
         report["threats"] = self.threats_to_dict()
         report["mitigations"] = self.mitigations_to_dict()
         report["threat_actors"] = self.threat_actors_to_dict()
+        if self.include_tags is not None:
+            # As badges, these would only repeat that an item was kept.
+            for section in ("components", "scenarios", "threats", "mitigations"):
+                items = report[section]
+                for item in items.values() if isinstance(items, dict) else items:
+                    item["tags"] = [
+                        t for t in item["tags"] if t not in self.include_tags
+                    ]
         return report
 
 
